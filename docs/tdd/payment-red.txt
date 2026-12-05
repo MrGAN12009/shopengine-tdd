@@ -1,0 +1,69 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\larin\Documents\Codex\2026-12-05\qa-automation-python-backend-readme-md\work\qa-venv\Scripts\python.exe
+rootdir: C:\Users\larin\Documents\Codex\2026-12-05\qa-automation-python-backend-readme-md\work\shopengine-tdd
+collecting ... collected 4 items
+
+tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[no-paid-orders-partial-stock] FAILED [ 25%]
+tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[no-paid-orders-all-stock] FAILED [ 50%]
+tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[existing-paid-order-partial-stock] FAILED [ 75%]
+tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[existing-paid-order-all-stock] FAILED [100%]
+
+================================== FAILURES ===================================
+_ test_gateway_failure_preserves_stock_and_paid[no-paid-orders-partial-stock] _
+tests\test_payment_failure.py:32: in test_gateway_failure_preserves_stock_and_paid
+    assert (store.stock, store.paid) == (stock_before, paid_before)
+E   AssertionError: assert (3, set()) == (5, set())
+E
+E     At index 0 diff: 3 != 5
+E
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       (
+E     -     5,
+E     ?     ^...
+E
+E     ...Full output truncated, use '-vv' to show
+___ test_gateway_failure_preserves_stock_and_paid[no-paid-orders-all-stock] ___
+tests\test_payment_failure.py:32: in test_gateway_failure_preserves_stock_and_paid
+    assert (store.stock, store.paid) == (stock_before, paid_before)
+E   AssertionError: assert (0, set()) == (5, set())
+E
+E     At index 0 diff: 0 != 5
+E
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       (
+E     -     5,
+E     ?     ^...
+E
+E     ...Full output truncated, use '-vv' to show
+_ test_gateway_failure_preserves_stock_and_paid[existing-paid-order-partial-stock] _
+tests\test_payment_failure.py:32: in test_gateway_failure_preserves_stock_and_paid
+    assert (store.stock, store.paid) == (stock_before, paid_before)
+E   AssertionError: assert (3, {'B'}) == (5, {'B'})
+E
+E     At index 0 diff: 3 != 5
+E
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       (
+E     -     5,
+E     ?     ^...
+E
+E     ...Full output truncated, use '-vv' to show
+_ test_gateway_failure_preserves_stock_and_paid[existing-paid-order-all-stock] _
+tests\test_payment_failure.py:32: in test_gateway_failure_preserves_stock_and_paid
+    assert (store.stock, store.paid) == (stock_before, paid_before)
+E   AssertionError: assert (0, {'B'}) == (5, {'B'})
+E
+E     At index 0 diff: 0 != 5
+E
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       (
+E     -     5,
+E     ?     ^...
+E
+E     ...Full output truncated, use '-vv' to show
+=========================== short test summary info ===========================
+FAILED tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[no-paid-orders-partial-stock]
+FAILED tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[no-paid-orders-all-stock]
+FAILED tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[existing-paid-order-partial-stock]
+FAILED tests/test_payment_failure.py::test_gateway_failure_preserves_stock_and_paid[existing-paid-order-all-stock]
+============================== 4 failed in 0.18s ==============================
