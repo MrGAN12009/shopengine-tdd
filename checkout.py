@@ -1,18 +1,44 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from datetime import date
 
-def money(value):
-    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+CENT = Decimal("0.01")
 
-def quote(price, quantity, coupon="", today=date(2026,12,1)):
-    price = Decimal(str(price))
+
+def money(value):
+    return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _decimal(value, field):
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise ValueError(f"invalid {field}") from None
+    if not number.is_finite():
+        raise ValueError(f"invalid {field}")
+    return number
+
+
+def _price(value):
+    price = _decimal(value, "price")
     if price < 0:
         raise ValueError("negative price")
+    try:
+        overprecise = price != price.quantize(CENT)
+    except InvalidOperation:
+        raise ValueError("invalid price") from None
+    if overprecise:
+        raise ValueError("price must have at most two decimals")
+    return price
+
+
+def quote(price, quantity, coupon="", today=date(2026,12,1)):
+    price = _price(price)
     subtotal = money(price * quantity)
     discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
     net = subtotal - discount
     shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
     return money(net + shipping)
+
 
 class Store:
     def __init__(self, stock):
@@ -25,6 +51,7 @@ class Store:
         gateway.charge(order_id, total)
         self.paid.add(order_id)
         return True
+
 
 if __name__ == "__main__":
     print("Checkout demo:", quote("1000", 2))
