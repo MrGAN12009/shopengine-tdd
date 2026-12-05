@@ -71,8 +71,8 @@ class Store:
             raise ValueError("total must be positive")
         if quantity > self.stock:
             raise ValueError("out of stock")
-        self.stock -= quantity
         gateway.charge(order_id, total)
+        self.stock -= quantity
         self.paid.add(order_id)
         return True
 
