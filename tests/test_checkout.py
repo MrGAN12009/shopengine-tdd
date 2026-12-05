@@ -64,3 +64,24 @@ def test_quote_empty_coupon_has_no_discount():
 def test_quote_discount_rounds_half_up_to_kopecks():
     # 100.05 * 10% = 10.005 -> 10.01; net 90.04 + 300 shipping.
     assert quote("100.05", 1, "SALE10") == Decimal("390.04")
+
+
+# ---------------------------------------------------------------------------
+# D4. Shipping is 300 unless the sum *after discount* is >= 5000.
+# ---------------------------------------------------------------------------
+def test_shipping_free_at_exactly_5000():
+    assert quote("5000", 1) == Decimal("5000.00")
+
+
+def test_shipping_charged_when_discount_drops_net_below_threshold():
+    # Subtotal 5000, discount 500, net 4500 < 5000 -> shipping 300.
+    assert quote("5000", 1, "SALE10") == Decimal("4800.00")
+
+
+def test_shipping_threshold_uses_net_sum_not_subtotal():
+    # Subtotal 5100, discount 510, net 4590 -> shipping 300.
+    assert quote("5100", 1, "SALE10") == Decimal("4890.00")
+
+
+def test_shipping_charged_just_below_threshold():
+    assert quote("4999.99", 1) == Decimal("5299.99")
