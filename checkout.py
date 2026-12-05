@@ -2,6 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from datetime import date
 
 CENT = Decimal("0.01")
+SALE10_LAST_DAY = date(2026, 12, 31)
 
 
 def money(value):
@@ -37,11 +38,21 @@ def _quantity(value):
     return value
 
 
+def _discount(subtotal, coupon, today):
+    if coupon == "":
+        return Decimal("0.00")
+    if coupon != "SALE10":
+        raise ValueError("unknown coupon")
+    if today > SALE10_LAST_DAY:
+        raise ValueError("coupon expired")
+    return money(subtotal * Decimal("0.10"))
+
+
 def quote(price, quantity, coupon="", today=date(2026,12,1)):
     price = _price(price)
     quantity = _quantity(quantity)
     subtotal = money(price * quantity)
-    discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
+    discount = _discount(subtotal, coupon, today)
     net = subtotal - discount
     shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
     return money(net + shipping)
