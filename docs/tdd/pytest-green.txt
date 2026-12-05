@@ -1,0 +1,15 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\larin\Documents\Codex\2026-12-05\qa-automation-python-backend-readme-md\work\qa-venv\Scripts\python.exe
+rootdir: C:\Users\larin\Documents\Codex\2026-12-05\qa-automation-python-backend-readme-md\work\shopengine-tdd
+collecting ... collected 8 items
+
+tests/test_baseline.py::test_regular_order PASSED                        [ 12%]
+tests/test_baseline.py::test_coupon PASSED                               [ 25%]
+tests/test_baseline.py::test_payment PASSED                              [ 37%]
+tests/test_shipping_contract.py::test_shipping_uses_net_amount_and_inclusive_threshold[below-threshold] PASSED [ 50%]
+tests/test_shipping_contract.py::test_shipping_uses_net_amount_and_inclusive_threshold[at-threshold] PASSED [ 62%]
+tests/test_shipping_contract.py::test_shipping_uses_net_amount_and_inclusive_threshold[above-threshold] PASSED [ 75%]
+tests/test_shipping_contract.py::test_shipping_uses_net_amount_and_inclusive_threshold[discount-below-threshold] PASSED [ 87%]
+tests/test_shipping_contract.py::test_shipping_uses_net_amount_and_inclusive_threshold[discount-above-threshold] PASSED [100%]
+
+============================== 8 passed in 0.16s ==============================
