@@ -138,3 +138,26 @@ def test_successful_payment_deducts_stock_once(store, gateway):
     gateway.charge.assert_called_once_with("A", total)
     assert store.stock == 3
     assert store.paid == {"A"}
+
+
+# ---------------------------------------------------------------------------
+# D7. Payment total: positive finite number, validated before any effect.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "total",
+    [
+        Decimal("0"),
+        Decimal("-0.01"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+        "abc",
+        None,
+    ],
+)
+def test_pay_rejects_invalid_total(store, gateway, total):
+    with pytest.raises(ValueError):
+        store.pay("A", 1, total, gateway)
+    gateway.charge.assert_not_called()
+    assert store.stock == 5
+    assert store.paid == set()
