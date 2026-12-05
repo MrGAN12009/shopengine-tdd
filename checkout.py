@@ -2,7 +2,10 @@ from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from datetime import date
 
 CENT = Decimal("0.01")
+SALE10_RATE = Decimal("0.10")
 SALE10_LAST_DAY = date(2026, 12, 31)
+FREE_SHIPPING_FROM = Decimal("5000")
+SHIPPING_FEE = Decimal("300.00")
 
 
 def money(value):
@@ -45,7 +48,7 @@ def _discount(subtotal, coupon, today):
         raise ValueError("unknown coupon")
     if today > SALE10_LAST_DAY:
         raise ValueError("coupon expired")
-    return money(subtotal * Decimal("0.10"))
+    return money(subtotal * SALE10_RATE)
 
 
 def quote(price, quantity, coupon="", today=date(2026,12,1)):
@@ -54,7 +57,7 @@ def quote(price, quantity, coupon="", today=date(2026,12,1)):
     subtotal = money(price * quantity)
     discount = _discount(subtotal, coupon, today)
     net = subtotal - discount
-    shipping = Decimal("0.00") if net >= 5000 else Decimal("300.00")
+    shipping = Decimal("0.00") if net >= FREE_SHIPPING_FROM else SHIPPING_FEE
     return money(net + shipping)
 
 
@@ -62,6 +65,7 @@ class Store:
     def __init__(self, stock):
         self.stock = stock
         self.paid = set()
+
     def pay(self, order_id, quantity, total, gateway):
         if order_id in self.paid:
             return True
