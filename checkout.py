@@ -11,7 +11,7 @@ def quote(price, quantity, coupon="", today=date(2026,12,1)):
     subtotal = money(price * quantity)
     discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
     net = subtotal - discount
-    shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
+    shipping = Decimal("0.00") if net >= Decimal("5000.00") else Decimal("300.00")
     return money(net + shipping)
 
 class Store:
