@@ -161,3 +161,24 @@ def test_pay_rejects_invalid_total(store, gateway, total):
     gateway.charge.assert_not_called()
     assert store.stock == 5
     assert store.paid == set()
+
+
+# ---------------------------------------------------------------------------
+# D8. Gateway failure rolls back: stock and paid set stay unchanged.
+# ---------------------------------------------------------------------------
+def test_gateway_failure_leaves_store_unchanged(store, gateway):
+    gateway.charge.side_effect = RuntimeError("gateway down")
+    with pytest.raises(RuntimeError):
+        store.pay("A", 2, Decimal("2300.00"), gateway)
+    assert store.stock == 5
+    assert store.paid == set()
+
+
+def test_retry_after_gateway_failure_charges_once(store, gateway):
+    gateway.charge.side_effect = [RuntimeError("boom"), None]
+    with pytest.raises(RuntimeError):
+        store.pay("A", 2, Decimal("2300.00"), gateway)
+    assert store.pay("A", 2, Decimal("2300.00"), gateway) is True
+    assert store.stock == 3
+    assert store.paid == {"A"}
+    assert gateway.charge.call_count == 2
