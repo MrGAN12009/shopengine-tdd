@@ -66,6 +66,9 @@ class Store:
         if order_id in self.paid:
             return True
         quantity = _quantity(quantity)
+        total = _decimal(total, "total")
+        if total <= 0:
+            raise ValueError("total must be positive")
         if quantity > self.stock:
             raise ValueError("out of stock")
         self.stock -= quantity
