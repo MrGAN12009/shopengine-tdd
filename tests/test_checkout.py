@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from checkout import quote
+from checkout import Store, quote
 
 
 # ---------------------------------------------------------------------------
@@ -85,3 +85,28 @@ def test_shipping_threshold_uses_net_sum_not_subtotal():
 
 def test_shipping_charged_just_below_threshold():
     assert quote("4999.99", 1) == Decimal("5299.99")
+
+
+# ---------------------------------------------------------------------------
+# Payment fixtures.
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def store():
+    return Store(5)
+
+
+@pytest.fixture
+def gateway():
+    return Mock()
+
+
+# ---------------------------------------------------------------------------
+# D5. A successfully paid order is idempotent: True, no charge, no stock change.
+# ---------------------------------------------------------------------------
+def test_repeat_payment_returns_true_without_recharging(store, gateway):
+    total = Decimal("2300.00")
+    assert store.pay("A", 2, total, gateway) is True
+    assert store.pay("A", 2, total, gateway) is True
+    gateway.charge.assert_called_once_with("A", total)
+    assert store.stock == 3
+    assert store.paid == {"A"}
