@@ -110,3 +110,31 @@ def test_repeat_payment_returns_true_without_recharging(store, gateway):
     gateway.charge.assert_called_once_with("A", total)
     assert store.stock == 3
     assert store.paid == {"A"}
+
+
+# ---------------------------------------------------------------------------
+# D6. Payment quantity: strictly positive integer, validated before any effect.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("quantity", [0, -1, 2.5, Decimal("2.5"), True, "2"])
+def test_pay_rejects_invalid_quantity(store, gateway, quantity):
+    with pytest.raises(ValueError):
+        store.pay("A", quantity, Decimal("100.00"), gateway)
+    gateway.charge.assert_not_called()
+    assert store.stock == 5
+    assert store.paid == set()
+
+
+def test_pay_rejects_out_of_stock_without_charging(store, gateway):
+    with pytest.raises(ValueError):
+        store.pay("A", 6, Decimal("100.00"), gateway)
+    gateway.charge.assert_not_called()
+    assert store.stock == 5
+    assert store.paid == set()
+
+
+def test_successful_payment_deducts_stock_once(store, gateway):
+    total = Decimal("2300.00")
+    assert store.pay("A", 2, total, gateway) is True
+    gateway.charge.assert_called_once_with("A", total)
+    assert store.stock == 3
+    assert store.paid == {"A"}
