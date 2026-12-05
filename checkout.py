@@ -65,6 +65,7 @@ class Store:
     def pay(self, order_id, quantity, total, gateway):
         if order_id in self.paid:
             return True
+        quantity = _quantity(quantity)
         if quantity > self.stock:
             raise ValueError("out of stock")
         self.stock -= quantity
