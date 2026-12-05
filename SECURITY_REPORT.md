@@ -286,3 +286,31 @@ $ .\.venv\Scripts\python.exe -m pytest -q
 - Шлюз имитируется `Mock`; реальные таймауты, retries и частичные отказы требуют интеграционных тестов.
 - R2–R10 не исправлялись, чтобы не менять контракт и не расширять рамки минимального security-фикса; они вынесены в рекомендации.
 - Отчёт не заменяет пентест HTTP-слоя, а покрывает бизнес-логику и инварианты `checkout.py`.
+
+---
+
+## 9. Бонусные задания и ссылки
+
+### 9.1. Аудит 1000 исторических заказов (ShopEngine) — выполнен
+
+`data_audit.py` независимо пересчитывает `data/orders.csv` по контракту и **не использует**
+`quote()` как эталон. Найдено расхождение `ORD-0731`: записано `4500.00`, по контракту
+`4800.00` (бесплатная доставка считалась по сумме до скидки, а не после).
+
+- Инструмент аудита: [`data_audit.py`](data_audit.py)
+- Регрессионные тесты: [`tests/test_orders.py`](tests/test_orders.py)
+- Результат: `checked=1000 matched=999 mismatched=1`
+- Pull request: https://github.com/MrGAN12009/shopengine-tdd/pull/1
+
+### 9.2. Учебный артефакт OfficeHub — найден
+
+Бонус из `README.md:27` репозитория OfficeHub. Артефакт намеренно удалён из текущего
+дерева, поэтому виден только в истории Git — это и есть подсказка «look beyond the code».
+
+- Репозиторий: https://github.com/MrGAN12009/officehub-security
+- Коммит с артефактом: [`d3b8b2e`](https://github.com/MrGAN12009/officehub-security/commit/d3b8b2e04bdb7c531cfad03e0e9ea401341c74db)
+- Файл: [`archive_note.txt`](https://github.com/MrGAN12009/officehub-security/blob/d3b8b2e04bdb7c531cfad03e0e9ea401341c74db/archive_note.txt)
+- Коммит, удаливший артефакт: [`67cbd17`](https://github.com/MrGAN12009/officehub-security/commit/67cbd17b7775d407e50c15b623f72e3a0788ffff)
+- Флаг: **`ZEROCODER{LOOK_BEYOND_THE_CODE}`**
+- Как воспроизвести: `git log --all`, затем `git show d3b8b2e:archive_note.txt`
+- Реальные секреты не искались; исследовались только материалы учебного репозитория.
