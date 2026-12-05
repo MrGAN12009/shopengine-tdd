@@ -54,7 +54,7 @@ def quote(price, quantity, coupon="", today=date(2026,12,1)):
     subtotal = money(price * quantity)
     discount = _discount(subtotal, coupon, today)
     net = subtotal - discount
-    shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
+    shipping = Decimal("0.00") if net >= 5000 else Decimal("300.00")
     return money(net + shipping)
 
 
