@@ -1,5 +1,6 @@
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from datetime import date
+import threading
 
 CENT = Decimal("0.01")
 SALE10_RATE = Decimal("0.10")
@@ -65,20 +66,22 @@ class Store:
     def __init__(self, stock):
         self.stock = stock
         self.paid = set()
+        self._lock = threading.Lock()
 
     def pay(self, order_id, quantity, total, gateway):
-        if order_id in self.paid:
+        with self._lock:
+            if order_id in self.paid:
+                return True
+            quantity = _quantity(quantity)
+            total = _decimal(total, "total")
+            if total <= 0:
+                raise ValueError("total must be positive")
+            if quantity > self.stock:
+                raise ValueError("out of stock")
+            gateway.charge(order_id, total)
+            self.stock -= quantity
+            self.paid.add(order_id)
             return True
-        quantity = _quantity(quantity)
-        total = _decimal(total, "total")
-        if total <= 0:
-            raise ValueError("total must be positive")
-        if quantity > self.stock:
-            raise ValueError("out of stock")
-        gateway.charge(order_id, total)
-        self.stock -= quantity
-        self.paid.add(order_id)
-        return True
 
 
 if __name__ == "__main__":
