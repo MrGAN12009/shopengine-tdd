@@ -31,8 +31,15 @@ def _price(value):
     return price
 
 
+def _quantity(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("quantity must be a positive integer")
+    return value
+
+
 def quote(price, quantity, coupon="", today=date(2026,12,1)):
     price = _price(price)
+    quantity = _quantity(quantity)
     subtotal = money(price * quantity)
     discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
     net = subtotal - discount
