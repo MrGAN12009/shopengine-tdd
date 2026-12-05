@@ -1,0 +1,743 @@
+...FFFFFFFF.FFFFFFFFFFFFFFFFFFFFF...........                             [100%]
+=================================== FAILURES ===================================
+___________________ test_bug01_quote_invalid_quantity[zero] ____________________
+tests/test_business_contract.py:15: in test_bug01_quote_invalid_quantity
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+_________________ test_bug01_quote_invalid_quantity[negative] __________________
+tests/test_business_contract.py:15: in test_bug01_quote_invalid_quantity
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+________________ test_bug01_quote_invalid_quantity[fractional] _________________
+tests/test_business_contract.py:15: in test_bug01_quote_invalid_quantity
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+___________________ test_bug01_quote_invalid_quantity[float] ___________________
+tests/test_business_contract.py:16: in test_bug01_quote_invalid_quantity
+    quote('100', quantity)
+checkout.py:11: in quote
+    subtotal = money(price * quantity)
+                     ^^^^^^^^^^^^^^^^
+E   TypeError: unsupported operand type(s) for *: 'decimal.Decimal' and 'float'
+___________________ test_bug01_quote_invalid_quantity[true] ____________________
+tests/test_business_contract.py:15: in test_bug01_quote_invalid_quantity
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+___________________ test_bug01_quote_invalid_quantity[false] ___________________
+tests/test_business_contract.py:15: in test_bug01_quote_invalid_quantity
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+_____________________ test_bug02_quote_invalid_price[nan] ______________________
+tests/test_business_contract.py:23: in test_bug02_quote_invalid_price
+    quote(price, 1)
+checkout.py:9: in quote
+    if price < 0:
+       ^^^^^^^^^
+E   decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
+___________________ test_bug02_quote_invalid_price[infinity] ___________________
+tests/test_business_contract.py:23: in test_bug02_quote_invalid_price
+    quote(price, 1)
+checkout.py:11: in quote
+    subtotal = money(price * quantity)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+checkout.py:5: in money
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
+__________________ test_bug02_quote_invalid_price[malformed] ___________________
+tests/test_business_contract.py:23: in test_bug02_quote_invalid_price
+    quote(price, 1)
+checkout.py:8: in quote
+    price = Decimal(str(price))
+            ^^^^^^^^^^^^^^^^^^^
+E   decimal.InvalidOperation: [<class 'decimal.ConversionSyntax'>]
+_______________________ test_bug03_quote_price_precision _______________________
+tests/test_business_contract.py:27: in test_bug03_quote_price_precision
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+__________________________ test_bug04_unknown_coupon ___________________________
+tests/test_business_contract.py:32: in test_bug04_unknown_coupon
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+__________________________ test_bug05_expired_coupon ___________________________
+tests/test_business_contract.py:37: in test_bug05_expired_coupon
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+__________ test_bug06_shipping_uses_discounted_subtotal[5500-5250.00] __________
+tests/test_business_contract.py:43: in test_bug06_shipping_uses_discounted_subtotal
+    assert quote(price, 1, 'SALE10', date(2026, 12, 1)) == D(expected)
+E   AssertionError: assert Decimal('4950.00') == Decimal('5250.00')
+E    +  where Decimal('4950.00') = quote('5500', 1, 'SALE10', datetime.date(2026, 12, 1))
+E    +    where datetime.date(2026, 12, 1) = date(2026, 12, 1)
+E    +  and   Decimal('5250.00') = D('5250.00')
+________ test_bug06_shipping_uses_discounted_subtotal[5555.55-5299.99] _________
+tests/test_business_contract.py:43: in test_bug06_shipping_uses_discounted_subtotal
+    assert quote(price, 1, 'SALE10', date(2026, 12, 1)) == D(expected)
+E   AssertionError: assert Decimal('4999.99') == Decimal('5299.99')
+E    +  where Decimal('4999.99') = quote('5555.55', 1, 'SALE10', datetime.date(2026, 12, 1))
+E    +    where datetime.date(2026, 12, 1) = date(2026, 12, 1)
+E    +  and   Decimal('5299.99') = D('5299.99')
+_____________________ test_bug07_shipping_exact_threshold ______________________
+tests/test_business_contract.py:47: in test_bug07_shipping_exact_threshold
+    assert quote('5000', 1) == D('5000.00')
+E   AssertionError: assert Decimal('5300.00') == Decimal('5000.00')
+E    +  where Decimal('5300.00') = quote('5000', 1)
+E    +  and   Decimal('5000.00') = D('5000.00')
+__________________ test_bug08_payment_invalid_quantity[zero] ___________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (5, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 1 diff: {'A'} != set()
+E     
+E     Full diff:
+E       (
+E           5,
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+________________ test_bug08_payment_invalid_quantity[negative] _________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (6, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 6 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     6,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+_______________ test_bug08_payment_invalid_quantity[fractional] ________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (Decimal('3.5'), {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: Decimal('3.5') != 5
+E     
+E     Full diff:
+E       (
+E     +     Decimal('3.5'),
+E     +     {
+E     +         'A',
+E     -     5,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     -     set(),
+E     -     0,
+E     ?     ^
+E     +     1,
+E     ?     ^
+E       )
+__________________ test_bug08_payment_invalid_quantity[float] __________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4.0, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4.0 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     -     set(),
+E     -     0,
+E     +     4.0,
+E     ?     ++
+E     +     {
+E     +         'A',
+E     +     },
+E     +     1,
+E       )
+__________________ test_bug08_payment_invalid_quantity[true] ___________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+__________________ test_bug08_payment_invalid_quantity[false] __________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:70: in test_bug08_payment_invalid_quantity
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (5, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 1 diff: {'A'} != set()
+E     
+E     Full diff:
+E       (
+E           5,
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+____________________ test_bug09_payment_invalid_total[zero] ____________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:78: in test_bug09_payment_invalid_total
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+__________________ test_bug09_payment_invalid_total[negative] __________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:78: in test_bug09_payment_invalid_total
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+____________________ test_bug09_payment_invalid_total[nan] _____________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:78: in test_bug09_payment_invalid_total
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+__________________ test_bug09_payment_invalid_total[infinity] __________________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:78: in test_bug09_payment_invalid_total
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+_____________ test_bug09_payment_invalid_total[negative_infinity] ______________
+tests/test_business_contract.py:58: in assert_rejected_without_effect
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'ValueError'>
+
+During handling of the above exception, another exception occurred:
+tests/test_business_contract.py:78: in test_bug09_payment_invalid_total
+    assert_rejected_without_effect(store, gateway,
+tests/test_business_contract.py:61: in assert_rejected_without_effect
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 0), (
+E   AssertionError: Rejected payment changed state or called gateway
+E   assert (4, {'A'}, 1) == (5, set(), 0)
+E     
+E     At index 0 diff: 4 != 5
+E     
+E     Full diff:
+E       (
+E     -     5,
+E     ?     ^
+E     +     4,
+E     ?     ^
+E     -     set(),
+E     +     {
+E     +         'A',
+E     -     0,
+E     ?     ^
+E     +     },
+E     ?     ^
+E     +     1,
+E       )
+_______________ test_bug10a_payment_idempotency[stock_remaining] _______________
+tests/test_business_contract.py:90: in test_bug10a_payment_idempotency
+    assert (store.stock, store.paid, gateway.charge.call_count) == (*before, 1), (
+E   AssertionError: Repeated payment changed state or called gateway again
+E   assert (1, {'A'}, 2) == (3, {'A'}, 1)
+E     
+E     At index 0 diff: 1 != 3
+E     
+E     Full diff:
+E       (
+E     -     3,
+E     ?     ^
+E     +     1,
+E     ?     ^
+E           {
+E               'A',
+E           },
+E     -     1,
+E     ?     ^
+E     +     2,
+E     ?     ^
+E       )
+_______________ test_bug10a_payment_idempotency[stock_exhausted] _______________
+tests/test_business_contract.py:88: in test_bug10a_payment_idempotency
+    assert store.pay('A', quantity, D('100'), gateway) is True
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+checkout.py:23: in pay
+    raise ValueError("out of stock")
+E   ValueError: out of stock
+___________________ test_bug10b_gateway_exception_atomicity ____________________
+tests/test_business_contract.py:107: in test_bug10b_gateway_exception_atomicity
+    assert (store.stock, store.paid) == before, 'Gateway failure changed state'
+E   AssertionError: Gateway failure changed state
+E   assert (2, {'previous'}) == (4, {'previous'})
+E     
+E     At index 0 diff: 2 != 4
+E     
+E     Full diff:
+E       (
+E     -     4,
+E     ?     ^
+E     +     2,
+E     ?     ^
+E           {
+E               'previous',
+E           },
+E       )
+=========================== short test summary info ============================
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[zero] - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[negative] - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[fractional] - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[float] - TypeError: unsupported operand type(s) for *: 'decimal.Decimal' and 'float'
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[true] - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug01_quote_invalid_quantity[false] - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug02_quote_invalid_price[nan] - decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
+FAILED tests/test_business_contract.py::test_bug02_quote_invalid_price[infinity] - decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
+FAILED tests/test_business_contract.py::test_bug02_quote_invalid_price[malformed] - decimal.InvalidOperation: [<class 'decimal.ConversionSyntax'>]
+FAILED tests/test_business_contract.py::test_bug03_quote_price_precision - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug04_unknown_coupon - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug05_expired_coupon - Failed: DID NOT RAISE <class 'ValueError'>
+FAILED tests/test_business_contract.py::test_bug06_shipping_uses_discounted_subtotal[5500-5250.00] - AssertionError: assert Decimal('4950.00') == Decimal('5250.00')
+ +  where Decimal('4950.00') = quote('5500', 1, 'SALE10', datetime.date(2026, 12, 1))
+ +    where datetime.date(2026, 12, 1) = date(2026, 12, 1)
+ +  and   Decimal('5250.00') = D('5250.00')
+FAILED tests/test_business_contract.py::test_bug06_shipping_uses_discounted_subtotal[5555.55-5299.99] - AssertionError: assert Decimal('4999.99') == Decimal('5299.99')
+ +  where Decimal('4999.99') = quote('5555.55', 1, 'SALE10', datetime.date(2026, 12, 1))
+ +    where datetime.date(2026, 12, 1) = date(2026, 12, 1)
+ +  and   Decimal('5299.99') = D('5299.99')
+FAILED tests/test_business_contract.py::test_bug07_shipping_exact_threshold - AssertionError: assert Decimal('5300.00') == Decimal('5000.00')
+ +  where Decimal('5300.00') = quote('5000', 1)
+ +  and   Decimal('5000.00') = D('5000.00')
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[zero] - AssertionError: Rejected payment changed state or called gateway
+assert (5, {'A'}, 1) == (5, set(), 0)
+  
+  At index 1 diff: {'A'} != set()
+  
+  Full diff:
+    (
+        5,
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[negative] - AssertionError: Rejected payment changed state or called gateway
+assert (6, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 6 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     6,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[fractional] - AssertionError: Rejected payment changed state or called gateway
+assert (Decimal('3.5'), {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: Decimal('3.5') != 5
+  
+  Full diff:
+    (
+  +     Decimal('3.5'),
+  +     {
+  +         'A',
+  -     5,
+  ?     ^
+  +     },
+  ?     ^
+  -     set(),
+  -     0,
+  ?     ^
+  +     1,
+  ?     ^
+    )
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[float] - AssertionError: Rejected payment changed state or called gateway
+assert (4.0, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4.0 != 5
+  
+  Full diff:
+    (
+  -     5,
+  -     set(),
+  -     0,
+  +     4.0,
+  ?     ++
+  +     {
+  +         'A',
+  +     },
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[true] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug08_payment_invalid_quantity[false] - AssertionError: Rejected payment changed state or called gateway
+assert (5, {'A'}, 1) == (5, set(), 0)
+  
+  At index 1 diff: {'A'} != set()
+  
+  Full diff:
+    (
+        5,
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug09_payment_invalid_total[zero] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug09_payment_invalid_total[negative] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug09_payment_invalid_total[nan] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug09_payment_invalid_total[infinity] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug09_payment_invalid_total[negative_infinity] - AssertionError: Rejected payment changed state or called gateway
+assert (4, {'A'}, 1) == (5, set(), 0)
+  
+  At index 0 diff: 4 != 5
+  
+  Full diff:
+    (
+  -     5,
+  ?     ^
+  +     4,
+  ?     ^
+  -     set(),
+  +     {
+  +         'A',
+  -     0,
+  ?     ^
+  +     },
+  ?     ^
+  +     1,
+    )
+FAILED tests/test_business_contract.py::test_bug10a_payment_idempotency[stock_remaining] - AssertionError: Repeated payment changed state or called gateway again
+assert (1, {'A'}, 2) == (3, {'A'}, 1)
+  
+  At index 0 diff: 1 != 3
+  
+  Full diff:
+    (
+  -     3,
+  ?     ^
+  +     1,
+  ?     ^
+        {
+            'A',
+        },
+  -     1,
+  ?     ^
+  +     2,
+  ?     ^
+    )
+FAILED tests/test_business_contract.py::test_bug10a_payment_idempotency[stock_exhausted] - ValueError: out of stock
+FAILED tests/test_business_contract.py::test_bug10b_gateway_exception_atomicity - AssertionError: Gateway failure changed state
+assert (2, {'previous'}) == (4, {'previous'})
+  
+  At index 0 diff: 2 != 4
+  
+  Full diff:
+    (
+  -     4,
+  ?     ^
+  +     2,
+  ?     ^
+        {
+            'previous',
+        },
+    )
+29 failed, 15 passed in 0.32s

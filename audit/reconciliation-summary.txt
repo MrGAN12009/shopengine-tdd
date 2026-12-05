@@ -1,0 +1,5 @@
+Orders: 1000 Matches: 999 Differences: 1
+Expected: 863840.00
+Recorded: 863540.00
+Net delta: -300.00
+{'order_id': 'ORD-0731', 'price': '5000', 'quantity': '1', 'coupon': 'SALE10', 'date': '2026-12-01', 'recorded_total': '4500.00', 'subtotal': Decimal('5000.00'), 'discount': Decimal('500.00'), 'net': Decimal('4500.00'), 'shipping': Decimal('300.00'), 'expected_total': Decimal('4800.00'), 'delta': Decimal('-300.00')}
