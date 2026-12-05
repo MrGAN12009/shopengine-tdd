@@ -192,8 +192,8 @@ $ .\.venv\Scripts\python.exe -m pytest -q tests/test_security_concurrency.py
 1 passed in 0.53s
 
 $ .\.venv\Scripts\python.exe -m pytest -q
-......................................................                   [100%]
-54 passed in 0.67s
+.........................................................                [100%]
+57 passed in 0.78s
 ```
 
 ---
@@ -204,12 +204,13 @@ $ .\.venv\Scripts\python.exe -m pytest -q
 |---|---|---|
 | Baseline до изменений | `pytest -q` | `3 passed` |
 | После TDD-циклов | `pytest -q` | `53 passed` |
+| Дополнительные границы (цена 0, net 5000, ровно весь остаток) | `pytest -q` | `57 passed` |
 | Security RED | `pytest -q tests/test_security_concurrency.py` | `1 failed` (ожидаемо) |
 | Security GREEN | `pytest -q tests/test_security_concurrency.py` | `1 passed` |
-| Полный набор после фикса | `pytest -q` | **`54 passed`** |
+| Полный набор после фикса | `pytest -q` | **`57 passed`** |
 | Аудит данных | `python data_audit.py` | `checked=1000 matched=999 mismatched=1` (`ORD-0731`, ожидаемо `4800.00`) |
 
-Регрессия: исходные `tests/test_baseline.py` не изменялись; все прежние 53 теста и новый security-тест проходят.
+Регрессия: исходные `tests/test_baseline.py` не изменялись; все 56 прежних тестов и новый security-тест проходят. Дополнительно выполнены мутационные проверки: ослабление порога, ставки скидки и проверки остатка обнаруживаются тестами; после отката — `57 passed`.
 
 ---
 
