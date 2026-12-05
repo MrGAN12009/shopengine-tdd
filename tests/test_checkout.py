@@ -87,6 +87,15 @@ def test_shipping_charged_just_below_threshold():
     assert quote("4999.99", 1) == Decimal("5299.99")
 
 
+def test_shipping_free_when_net_after_discount_is_exactly_5000():
+    # 5555.56 - 10% = 5000.00 exactly -> free shipping.
+    assert quote("5555.56", 1, "SALE10") == Decimal("5000.00")
+
+
+def test_quote_zero_price_charges_only_shipping():
+    assert quote("0", 1) == Decimal("300.00")
+
+
 # ---------------------------------------------------------------------------
 # Payment fixtures.
 # ---------------------------------------------------------------------------
@@ -137,6 +146,19 @@ def test_successful_payment_deducts_stock_once(store, gateway):
     assert store.pay("A", 2, total, gateway) is True
     gateway.charge.assert_called_once_with("A", total)
     assert store.stock == 3
+    assert store.paid == {"A"}
+
+
+def test_pay_exactly_all_remaining_stock(store, gateway):
+    # Boundary: quantity == stock is allowed; the next unit would not be.
+    assert store.pay("A", 5, Decimal("500.00"), gateway) is True
+    assert store.stock == 0
+    assert store.paid == {"A"}
+
+    with pytest.raises(ValueError):
+        store.pay("B", 1, Decimal("100.00"), gateway)
+    gateway.charge.assert_called_once_with("A", Decimal("500.00"))
+    assert store.stock == 0
     assert store.paid == {"A"}
 
 
