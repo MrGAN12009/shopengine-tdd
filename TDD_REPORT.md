@@ -66,6 +66,63 @@
 
 Все вызовы шлюза в тестах выполнял `Mock`. При отклонении нового заказа тесты проверили отсутствие вызова `charge`, остаток `5` и множество `{"EARLIER-A", "EARLIER-B"}`. При сбое шлюз получил `charge("NEW", Decimal("12.34"))`, а вызывающий код получил тот же экземпляр `RuntimeError`. Остаток и ранее оплаченные заказы сохранились. Повтор с тем же ID вызвал `charge` с теми же аргументами, уменьшил остаток до `3` и добавил `NEW` в `paid`. Для уже оплаченного заказа при нулевом остатке два запроса дали `True`, а `charge` был вызван один раз.
 
+## Разбор дефектов по коду
+
+Фрагменты со знаком `−` взяты из исходного `checkout.py` на `main`, со знаком `+` — из `shopengine/pricing.py` и `shopengine/payments.py` на `feat/artemch`. Показаны строки, от которых зависело поведение.
+
+### Доставка использовала неверную сумму и исключала сам порог
+
+```diff
+- shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
++ shipping = _ZERO if net >= _FREE_SHIPPING_THRESHOLD else _SHIPPING_FEE
+```
+
+`net` — сумма после округлённой скидки. При заказе на 5 000 ₽ оператор `>` ошибочно начислял 300 ₽ доставки. При заказе на 5 500 ₽ с `SALE10` исходное сравнение по `subtotal` пропускало доставку, хотя после скидки оставалось 4 950 ₽. Исправленная формула даёт соответственно 5 000 ₽ и 5 250 ₽. Это проверяют `test_quote_shipping_threshold[at]` и `test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`.
+
+### Купон проверялся только по имени
+
+```diff
+- discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
++ if coupon not in ("", _SALE_CODE):
++     raise ValueError("unknown coupon")
++ if coupon == _SALE_CODE and today > _SALE_LAST_DAY:
++     raise ValueError("expired coupon")
+```
+
+Исходная ветка `else` приравнивала `OTHER` к пустому коду, а проверка `coupon == "SALE10"` давала скидку и 1 января 2027 года. Новые проверки отклоняют оба ввода с `ValueError`. После проверки `SALE10` по-прежнему даёт скидку 10%, в том числе в последний день 31 декабря 2026 года. См. тесты `test_quote_rejects_unknown_coupon`, `test_quote_accepts_sale_on_last_valid_day` и `test_quote_rejects_sale_after_expiration`.
+
+### Некорректный ввод доходил до расчёта или шлюза
+
+В `quote` исходный `Decimal(str(price))` пропускал цену `1.001`, а на строке `invalid` выбрасывал `InvalidOperation`. Отрицательное количество и `True` доходили до умножения. Теперь `_finite_decimal` переводит ошибку разбора в `ValueError` и проверяет конечность. В расчёте перед умножением действуют эти проверки.
+
+```python
+unit_price = _finite_decimal(price, "price")
+if unit_price < 0:
+    raise ValueError("price must be nonnegative")
+if unit_price.as_tuple().exponent < -2:
+    raise ValueError("price must have at most two decimal places")
+_validate_quantity(quantity)
+```
+
+В исходном `pay` проверка `quantity > self.stock` пропускала, например, отрицательное количество и нулевую сумму. Теперь `pay` вызывает ту же `_validate_quantity`, проверяет `_finite_decimal(total, "total") <= 0` и только затем проверяет остаток. Тесты `test_pay_rejects_invalid_quantity` и `test_pay_rejects_invalid_amount` подтверждают `ValueError`, отсутствие вызова `charge` и сохранение состояния.
+
+### Повтор заказа и сбой шлюза нарушали состояние оплаты
+
+Исходный `pay` записывал заказ в `paid` после шлюза, но не проверял это множество при повторе. Если первый платёж исчерпывал остаток, второй запрос упирался в `ValueError: out of stock`. Теперь внутри блокировки `Store` проверка `if order_id in self.paid: return True` идёт перед валидацией и проверкой остатка. Блокировка сохраняет этот порядок и при двух одновременных запросах.
+
+```diff
+- self.stock -= quantity
+  gateway.charge(order_id, total)
++ self.stock -= quantity
+  self.paid.add(order_id)
+```
+
+Раньше при исключении из `charge` остаток уже уменьшался с 5 до 3. Теперь исключение прерывает выполнение до обоих изменений состояния. `test_pay_preserves_state_on_gateway_failure_and_can_retry` проверяет остаток 5, ранее оплаченные заказы, точные аргументы шлюза и успешную повторную попытку с тем же ID.
+
+### Точности контекста `Decimal` не хватало для допустимых сумм
+
+Исходный `quantize` использовал точность текущего контекста. При `prec=3` округление `9.995` завершалось с `InvalidOperation`, поскольку `10.00` требует четырёх цифр. `money` теперь повышает точность локально через `context.prec = max(context.prec, amount.adjusted() + 4)`. Расчёт заказа задаёт достаточную точность перед умножением цены на количество, поэтому сохраняет копейки крупного заказа и обычного заказа при `prec=5`. Эти случаи проверяют `test_money_preserves_carry_with_low_decimal_precision`, `test_quote_preserves_kopecks_on_large_amount` и `test_quote_does_not_lose_kopecks_with_low_decimal_precision`.
+
 ## Сверка CSV
 
 Независимый расчёт по ставке, сроку купона и дате каждой из 1000 записей нашёл одно расхождение. `ORD-0731` от 01.12.2026, цена `5000.00`, количество `1`, купон `SALE10`. Записано `4500.00`, ожидается `4800.00`. Расчёт `5000.00 − ROUND_HALF_UP(5000.00 × 0.10) = 4500.00`. Эта сумма ниже порога, поэтому прибавляется `300.00` доставки.
@@ -140,4 +197,4 @@ ORD-0731: recorded=4500.00, expected=4800.00
 
 ## Коммиты
 
-Коммиты были отложены до завершения проверок. По итоговой просьбе результат сохранён одним локальным коммитом на `feat/artemch`. На момент создания ветки `HEAD` и `main` указывали на исходный коммит `98f8205991fd32a1742616b7ccc277b4296f6a8e`. Push не выполнялся.
+Коммиты были отложены до завершения проверок. Реализация сохранена на `feat/artemch` в `f79cc6e`, разбор дефектов по коду добавлен отдельным коммитом документации. На момент создания ветки `HEAD` и `main` указывали на исходный коммит `98f8205991fd32a1742616b7ccc277b4296f6a8e`. Push не выполнялся.
