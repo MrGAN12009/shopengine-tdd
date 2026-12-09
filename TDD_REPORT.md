@@ -2,7 +2,7 @@
 
 ## Результат
 
-**47 тестов прошли на Python 3.10.20 и 3.12.12.** Исправлены валидация цены и количества, срок купона, доставка и обработка оплаты. Из 44 новых сценариев 26 дали RED на исходном коде, 14 прошли сразу, ещё 4 дали RED после переноса при проверке точности и одновременной оплаты.
+**52 сценария прошли на Python 3.10.20 и 3.12.12.** Исправлены валидация цены и количества, срок купона, доставка и обработка оплаты. В первых циклах TDD 26 новых сценариев дали RED и 14 прошли сразу. После переноса ещё 4 сценария дали RED при проверке точности и одновременной оплаты. Эти циклы довели набор с 3 до 47 тестов. Затем добавлены пять регрессий по результатам аудита.
 
 Пять [намеренных поломок](#намеренные-регрессии) обнаружены адресными тестами. [Сверка CSV](#сверка-csv) выявила одну запись с расхождением в 300 ₽ из 1000 заказов. [Аудит расчёта и оплаты](SECURITY_REPORT.md) описывает проверенные инварианты и границы учебной реализации.
 
@@ -33,6 +33,7 @@
 | Срок `SALE10` включителен | 31.12.2026 и 01.01.2027 | `test_quote_accepts_sale_on_last_valid_day`, `test_quote_rejects_sale_after_expiration` | Контроль `390.00`, RED → GREEN с `ValueError` на следующий день |
 | Доставка от `5000.00` | `4999.99`, `5000.00`, `5000.01` без скидки | `test_quote_shipping_threshold[below]`, `[at]`, `[above]` | Контроль `5299.99`, RED → GREEN `5000.00`, контроль `5000.01` |
 | Порог применяется после скидки | `5500.00`, `5555.56`, `5555.57` с `SALE10` | `test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`, `[net-at-threshold]`, `[net-above-threshold]` | RED → GREEN `5250.00`, контроли `5000.00` и `5000.01` |
+| Порог после скидки при количестве 2 | Цена за единицу `2777.77`, `2777.78`, `2777.79`; `SALE10` на 31.12.2026 | `test_quote_shipping_threshold_for_two_discounted_units[net-one-kopeck-below]`, `[net-at-threshold]`, `[net-above-threshold]` | Добавлены после аудита, `5299.99`, `5000.00` и `5000.02` |
 | Исторический заказ | `ORD-0731`, `5000.00` с `SALE10` | `test_quote_shipping_uses_discounted_subtotal[ORD-0731]` | Контроль, `4800.00` |
 
 ### Оплата · [tests/test_payments.py](tests/test_payments.py)
@@ -45,6 +46,8 @@
 | Повтор оплаченного заказа | Первый платёж исчерпывает остаток | `test_pay_repeats_paid_order_when_stock_is_empty` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз |
 | Одновременные запросы одного заказа | Два запроса на единственную единицу остатка | `test_pay_charges_overlapping_requests_for_one_order_once` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз, остаток `0` |
 | Сбой и повтор платежа | `RuntimeError` от шлюза, затем успех с тем же ID | `test_pay_preserves_state_on_gateway_failure_and_can_retry` | RED → GREEN, состояние сохранено при сбое, покупка завершена при повторе |
+| Одновременные запросы разных заказов | Два ID на единицу остатка | `test_pay_serializes_requests_for_last_unit[different-orders]` | Добавлен после аудита, `True` и `ValueError`, один вызов шлюза, остаток `0` |
+| Одновременный повтор после ошибки шлюза | Повтор приходит, пока первая попытка ещё выполняется | `test_pay_serializes_requests_for_last_unit[retry-after-gateway-failure]` | Добавлен после аудита, `RuntimeError` и `True`, два вызова шлюза, одно списание остатка |
 
 ## Разбор дефектов по коду
 
@@ -237,9 +240,21 @@ ORD-0731: recorded=4500.00, expected=4800.00
 | В `payments.py` убрать проверку `order_id in self.paid` вместе с её `return True`. | `tests/test_payments.py::test_pay_repeats_paid_order_when_stock_is_empty` | `ValueError: out of stock` на втором запросе |
 | В `payments.py` перенести `self.stock -= quantity` перед `gateway.charge(order_id, total)`. | `tests/test_payments.py::test_pay_preserves_state_on_gateway_failure_and_can_retry` | После исключения `stock == 3`, ожидалось `5` |
 
+### Проверки, добавленные после аудита
+
+Три сценария расчёта проверяют порог доставки после умножения цены на количество и применения `SALE10`. Два сценария оплаты проверяют конкуренцию разных заказов и повтор того же заказа после ошибки шлюза. Адресный прогон на исправленной реализации дал `3 passed` для расчёта и `2 passed` для оплаты.
+
+```bash
+python -m pytest -q tests/test_pricing.py::test_quote_shipping_threshold_for_two_discounted_units
+python -m pytest -q tests/test_payments.py::test_pay_serializes_requests_for_last_unit
+```
+
+В отдельных временных копиях строгий порог у нового случая `[net-at-threshold]` дал `5300.00` вместо `5000.00`, а проверка по сумме до скидки у `[net-one-kopeck-below]` дала `4999.99` вместо `5299.99`. В тестах оплаты обёртка реальной блокировки отмечает попытку захвата занятого `Lock`. При снятии блокировки ни один тест не получил этот сигнал, результат — `2 failed`. Перед проверками подтверждено, что модули импортировались из временных копий.
+
 ## Совместимость и итоговая проверка
 
-- До переноса из `checkout.py` и сразу после него команда `python -m pytest -q` дала `43 passed`. После дополнительных циклов на Python 3.12.12 и 3.10.20 итоговый набор дал `47 passed` с pytest 9.2.0.
+- До переноса из `checkout.py` и сразу после него команда `python -m pytest -q` дала `43 passed`. После дополнительных циклов было `47 passed`. После расширения по результатам аудита pytest 9.2.0 на Python 3.12.12 и 3.10.20 дал `52 passed`.
+- `python -m pytest --collect-only -q` собирает 3 исходных сценария, 32 сценария расчёта и 17 сценариев оплаты из 26 тестовых функций. Команда из [аудита](SECURITY_REPORT.md) сравнивает 672 комбинации с независимым эталоном вне набора pytest.
 - На обеих версиях `python checkout.py` напечатала `Checkout demo: 2300.00`. Импорты `money`, `quote` и `Store` из `checkout` возвращают те же объекты, что и импорты из пакета. Для вызова `quote` без даты сохранена исходная дата по умолчанию `2026-12-01`.
 - `git diff --check` завершилась с кодом `0`. Хеши `tests/test_baseline.py`, `requirements.txt` и `data/orders.csv` совпадают с исходными.
 - Перед коммитом реализации `git status --short` показала изменения в `README.md` и `checkout.py`, новые `TDD_REPORT.md`, `shopengine/`, `tests/test_payments.py` и `tests/test_pricing.py`.

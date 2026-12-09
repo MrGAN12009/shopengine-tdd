@@ -115,3 +115,18 @@ def test_quote_shipping_uses_discounted_subtotal(
     price: str, expected: str
 ) -> None:
     assert quote(price, 1, "SALE10", date(2026, 12, 1)) == Decimal(expected)
+
+
+@pytest.mark.parametrize(
+    ("price", "expected"),
+    [
+        pytest.param(Decimal("2777.77"), "5299.99", id="net-one-kopeck-below"),
+        pytest.param(Decimal("2777.78"), "5000.00", id="net-at-threshold"),
+        pytest.param(Decimal("2777.79"), "5000.02", id="net-above-threshold"),
+    ],
+)
+def test_quote_shipping_threshold_for_two_discounted_units(
+    price: Decimal, expected: str
+) -> None:
+    total = quote(price, 2, "SALE10", date(2026, 12, 31))
+    assert total == Decimal(expected)

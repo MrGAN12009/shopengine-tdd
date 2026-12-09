@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from threading import Barrier, BrokenBarrierError
+from threading import Barrier, BrokenBarrierError, Event, Lock
 from unittest.mock import Mock, call
 
 import pytest
@@ -153,3 +153,80 @@ def test_pay_preserves_state_on_gateway_failure_and_can_retry(
     ]
     assert store_with_paid_orders.stock == 3
     assert store_with_paid_orders.paid == {"EARLIER-A", "EARLIER-B", "NEW"}
+
+
+@pytest.mark.parametrize(
+    ("second_order_id", "first_charge_fails"),
+    [
+        pytest.param("B", False, id="different-orders"),
+        pytest.param("A", True, id="retry-after-gateway-failure"),
+    ],
+)
+def test_pay_serializes_requests_for_last_unit(
+    gateway: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    second_order_id: str,
+    first_charge_fails: bool,
+) -> None:
+    second_waiting_for_lock = Event()
+
+    class ObservedLock:
+        def __init__(self) -> None:
+            self.lock = Lock()
+
+        def __enter__(self) -> None:
+            if not self.lock.acquire(blocking=False):
+                # Signal actual contention before waiting for the real lock.
+                second_waiting_for_lock.set()
+                self.lock.acquire()
+
+        def __exit__(self, *_exception: object) -> None:
+            self.lock.release()
+
+    monkeypatch.setattr("shopengine.payments.Lock", ObservedLock)
+    store = Store(1)
+    total = Decimal("12.34")
+    failure = RuntimeError("gateway unavailable")
+    first_in_gateway = Event()
+    release_first = Event()
+
+    def charge(_order_id: str, _total: Decimal) -> None:
+        if first_in_gateway.is_set():
+            return
+        first_in_gateway.set()
+        assert release_first.wait(timeout=10)
+        if first_charge_fails:
+            raise failure
+
+    gateway.charge.side_effect = charge
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(store.pay, "A", 1, total, gateway)
+        try:
+            assert first_in_gateway.wait(timeout=5)
+            second = executor.submit(
+                store.pay, second_order_id, 1, total, gateway
+            )
+            assert second_waiting_for_lock.wait(timeout=2)
+            assert not second.done()
+            assert store.stock == 1
+            assert store.paid == set()
+        finally:
+            release_first.set()
+
+        if first_charge_fails:
+            with pytest.raises(RuntimeError) as error:
+                first.result(timeout=5)
+            assert error.value is failure
+            assert second.result(timeout=5) is True
+            assert gateway.charge.call_args_list == [
+                call("A", total),
+                call("A", total),
+            ]
+        else:
+            assert first.result(timeout=5) is True
+            with pytest.raises(ValueError):
+                second.result(timeout=5)
+            gateway.charge.assert_called_once_with("A", total)
+
+    assert store.stock == 0
+    assert store.paid == {"A"}
