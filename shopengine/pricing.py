@@ -22,7 +22,8 @@ def money(value: _DecimalInput) -> Decimal:
     amount = Decimal(str(value))
     with localcontext() as context:
         # Allow two fractional digits and a carry into a new integer digit.
-        context.prec = max(context.prec, amount.adjusted() + 4)
+        if not amount.is_zero():
+            context.prec = max(context.prec, amount.adjusted() + 4)
         return amount.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
@@ -62,6 +63,9 @@ def quote(
         raise ValueError("unknown coupon")
     if coupon == _SALE_CODE and today > _SALE_LAST_DAY:
         raise ValueError("expired coupon")
+    if unit_price.is_zero():
+        # A zero's exponent does not describe the magnitude of the subtotal.
+        unit_price = _ZERO.copy_sign(unit_price)
 
     with localcontext() as context:
         # Keep the product exact, including two extra places for the rate.

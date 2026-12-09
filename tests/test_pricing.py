@@ -1,5 +1,5 @@
 from datetime import date
-from decimal import Decimal, localcontext
+from decimal import Decimal, MAX_EMAX, localcontext
 
 import pytest
 
@@ -8,6 +8,10 @@ from checkout import money, quote
 
 def test_quote_accepts_zero_price() -> None:
     assert quote("0.00", 1) == Decimal("300.00")
+
+
+def test_quote_accepts_zero_at_decimal_exponent_limit() -> None:
+    assert quote(Decimal(f"0E+{MAX_EMAX}"), 1) == Decimal("300.00")
 
 
 @pytest.mark.parametrize(
@@ -44,6 +48,19 @@ def test_quote_rejects_invalid_quantity(quantity: int | float) -> None:
 
 def test_money_rounds_half_a_kopeck_up() -> None:
     assert money("1.005") == Decimal("1.01")
+
+
+@pytest.mark.parametrize(
+    "negative",
+    [pytest.param(False, id="positive"), pytest.param(True, id="negative")],
+)
+def test_money_preserves_signed_zero_at_decimal_exponent_limit(
+    negative: bool,
+) -> None:
+    sign = "-" if negative else ""
+    expected = Decimal(f"{sign}0.00")
+    actual = money(Decimal(f"{sign}0E+{MAX_EMAX}"))
+    assert actual.as_tuple() == expected.as_tuple()
 
 
 def test_money_preserves_carry_with_low_decimal_precision() -> None:

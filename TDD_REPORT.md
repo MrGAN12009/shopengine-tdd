@@ -2,7 +2,7 @@
 
 ## Результат
 
-**52 сценария прошли на Python 3.10.20 и 3.12.12.** Исправлены валидация цены и количества, срок купона, доставка и обработка оплаты. В первых циклах TDD 26 новых сценариев дали RED и 14 прошли сразу. После переноса ещё 4 сценария дали RED при проверке точности и одновременной оплаты. Эти циклы довели набор с 3 до 47 тестов. Затем добавлены пять регрессий по результатам аудита.
+**55 сценариев прошли на Python 3.10.20 и 3.12.12.** Исправлены валидация цены и количества, срок купона, доставка и обработка оплаты. В первых циклах TDD 26 новых сценариев дали RED и 14 прошли сразу. После переноса ещё 4 сценария дали RED при проверке точности и одновременной оплаты. Эти циклы довели набор с 3 до 47 тестов. После аудита добавлены пять регрессий и три сценария для исправленного пограничного случая `Decimal`.
 
 Пять [намеренных поломок](#намеренные-регрессии) обнаружены адресными тестами. [Сверка CSV](#сверка-csv) выявила одну запись с расхождением в 300 ₽ из 1000 заказов. [Аудит расчёта и оплаты](SECURITY_REPORT.md) описывает проверенные инварианты и границы учебной реализации.
 
@@ -21,12 +21,14 @@
 | Правило | Сценарий | Тест | Результат |
 | --- | --- | --- | --- |
 | Цена ≥ 0 | `0.00`, 1 шт. | `test_quote_accepts_zero_price` | Контроль, `300.00` |
+| Нулевая цена при предельной степени Decimal | `0E+MAX_EMAX`, 1 шт. | `test_quote_accepts_zero_at_decimal_exponent_limit` | RED → GREEN, `300.00` |
 | Цена ≥ 0 | `-0.01` | `test_quote_rejects_invalid_price[negative]` | Контроль, `ValueError` |
 | Не более двух знаков | `1.001`, `1.230` | `test_quote_rejects_invalid_price[three-decimal-places]`, `[third-place-is-zero]` | RED → GREEN, `ValueError` |
 | Числовая цена | `invalid` | `test_quote_rejects_invalid_price[nonnumeric]` | RED → GREEN, `ValueError` |
 | Конечная цена | `NaN`, `Infinity`, `-Infinity` | `test_quote_rejects_invalid_price[nan]`, `[positive-infinity]`, `[negative-infinity]` | Первые два RED → GREEN, последний контроль, `ValueError` |
 | Строго положительное целое количество | `0`, `-1`, `1.5`, `2.0`, `True` | `test_quote_rejects_invalid_quantity[zero]`, `[negative]`, `[fractional]`, `[integral-float]`, `[bool]` | RED → GREEN, `ValueError` |
 | Округление до копеек | `1.005` | `test_money_rounds_half_a_kopeck_up` | Контроль, `1.01` |
+| Ноль при предельной степени Decimal | `±0E+MAX_EMAX` | `test_money_preserves_signed_zero_at_decimal_exponent_limit[positive]`, `[negative]` | RED → GREEN, `0.00` и `-0.00` |
 | Точность округления и расчёта | Перенос `9.995` в `10.00`, крупный заказ со скидкой, обычный заказ с `prec=5` | `test_money_preserves_carry_with_low_decimal_precision`, `test_quote_preserves_kopecks_on_large_amount`, `test_quote_does_not_lose_kopecks_with_low_decimal_precision` | RED → GREEN, копейки сохранены |
 | Порядок округления | Скидка `0.005` от `0.05` | `test_quote_rounds_discount_before_subtracting_it` | Контроль, `300.04` |
 | Пустой и неизвестный купоны | `""` на 01.01.2027, `OTHER` | `test_quote_accepts_empty_coupon_after_sale_expires`, `test_quote_rejects_unknown_coupon` | Контроль `400.00`, RED → GREEN для `OTHER` |
@@ -175,6 +177,18 @@ python -m pytest -q --tb=short tests/test_payments.py::test_pay_charges_overlapp
 
 Округление `ROUND_HALF_UP` применяется к сумме товаров, скидке и итоговой сумме. При цене `0.05` скидка `0.005` округляется до `0.01`, итог — `0.05 − 0.01 + 300.00 = 300.04`. Округление только итоговой суммы превращало бы `300.045` в `300.05`. Тест `test_quote_rounds_discount_before_subtracting_it` прошёл на исходной реализации и фиксирует этот порядок.
 
+### Ноль с предельным показателем степени Decimal
+
+Расширенный аудит нашёл регрессию в расчёте точности. Число `Decimal(f"0E+{MAX_EMAX}")` равно нулю, но его `adjusted()` отражает предельный показатель степени. Прибавление запаса к этому показателю выводило `context.prec` за допустимый предел. Исходный `checkout.py` из `98f8205` возвращал `300.00` в `quote` и сохранял знак нуля в `money`.
+
+```bash
+python -m pytest -q --tb=short \
+  tests/test_pricing.py::test_quote_accepts_zero_at_decimal_exponent_limit \
+  tests/test_pricing.py::test_money_preserves_signed_zero_at_decimal_exponent_limit
+```
+
+RED дал `3 failed` с `ValueError: valid range for prec is [1, MAX_PREC]`. `quote` теперь нормализует нулевую цену после проверки десятичных знаков. `money` округляет ноль напрямую, без увеличения точности, с сохранением двух знаков и знака самого числа. GREEN на той же команде дал `3 passed`.
+
 ## Сверка CSV
 
 Независимый расчёт по ставке, сроку купона и дате каждой из 1000 записей нашёл одно расхождение. `ORD-0731` от 01.12.2026, цена `5000.00`, количество `1`, купон `SALE10`. Записано `4500.00`, ожидается `4800.00`. Расчёт `5000.00 − ROUND_HALF_UP(5000.00 × 0.10) = 4500.00`. Эта сумма ниже порога, поэтому прибавляется `300.00` доставки.
@@ -253,11 +267,48 @@ python -m pytest -q tests/test_payments.py::test_pay_serializes_requests_for_las
 
 ## Совместимость и итоговая проверка
 
-- До переноса из `checkout.py` и сразу после него команда `python -m pytest -q` дала `43 passed`. После дополнительных циклов было `47 passed`. После расширения по результатам аудита pytest 9.2.0 на Python 3.12.12 и 3.10.20 дал `52 passed`.
-- `python -m pytest --collect-only -q` собирает 3 исходных сценария, 32 сценария расчёта и 17 сценариев оплаты из 26 тестовых функций. Команда из [аудита](SECURITY_REPORT.md) сравнивает 672 комбинации с независимым эталоном вне набора pytest.
+- До переноса из `checkout.py` и сразу после него команда `python -m pytest -q` дала `43 passed`. После дополнительных циклов было `47 passed`, после первых проверок аудита — `52 passed`. С проверками нуля на границе `Decimal` pytest 9.2.0 на обеих версиях Python дал `55 passed`.
+- `python -m pytest --collect-only -q` собирает 3 исходных сценария, 35 сценариев расчёта и 17 сценариев оплаты из 28 тестовых функций. [Независимые прогоны аудита](SECURITY_REPORT.md#расширенные-независимые-проверки) идут отдельно от pytest.
 - На обеих версиях `python checkout.py` напечатала `Checkout demo: 2300.00`. Импорты `money`, `quote` и `Store` из `checkout` возвращают те же объекты, что и импорты из пакета. Для вызова `quote` без даты сохранена исходная дата по умолчанию `2026-12-01`.
 - `git diff --check` завершилась с кодом `0`. Хеши `tests/test_baseline.py`, `requirements.txt` и `data/orders.csv` совпадают с исходными.
 - Перед коммитом реализации `git status --short` показала изменения в `README.md` и `checkout.py`, новые `TDD_REPORT.md`, `shopengine/`, `tests/test_payments.py` и `tests/test_pricing.py`.
+
+## Расширенная проверка покрытия и тестов
+
+Coverage.py 7.18.0 на Python 3.12.12 измерил **78 из 78 исполняемых строк и 22 из 22 ветвей** в пакете `shopengine` при прогоне pytest. Если включить `checkout.py`, результат pytest составил 81 из 82 строк и 23 из 24 ветвей. Отдельный `python checkout.py` покрыл путь демонстрационного запуска. Корректность расчёта и допустимые переходы состояния проверяются отдельно в [аудите](SECURITY_REPORT.md).
+
+Временное окружение для проверки создаётся по инструкции в README. Coverage.py нужен только для этого измерения.
+
+```bash
+python -m pip install coverage==7.18.0
+export COVERAGE_FILE="$(mktemp -d)/.coverage"
+python -m coverage run --branch --source=shopengine,checkout -m pytest -q
+python -m coverage report -m
+python -m coverage run --append --branch --source=shopengine,checkout checkout.py
+python -m coverage report -m
+```
+
+Кроме пяти поломок из задания, проверены ещё 12 изменений правил, по одному на временную копию. После сверки путей импорта адресный тест в каждой копии падал с кодом `1`. На исправленном проекте все перечисленные тесты прошли. Для воспроизведения укажите нужный ID после `python -m pytest -q` в соответствующей копии.
+
+<details>
+<summary>Двенадцать дополнительных поломок и фактические падения</summary>
+
+| Изменение во временной копии | Адресный тест | Что произошло |
+| --- | --- | --- |
+| Заменить `ROUND_HALF_UP` на `ROUND_HALF_EVEN` | `tests/test_pricing.py::test_money_rounds_half_a_kopeck_up` | `1.00` вместо `1.01` |
+| Убрать округление скидки перед вычитанием | `tests/test_pricing.py::test_quote_rounds_discount_before_subtracting_it` | `300.05` вместо `300.04` |
+| Отклонить купон при `today >= _SALE_LAST_DAY` | `tests/test_pricing.py::test_quote_accepts_sale_on_last_valid_day` | `ValueError: expired coupon` 31.12.2026 |
+| Увеличить скидку с 10% до 11% | `tests/test_pricing.py::test_quote_accepts_sale_on_last_valid_day` | `389.00` вместо `390.00` |
+| Увеличить доставку с `300.00` до `300.01` | `tests/test_pricing.py::test_quote_accepts_zero_price` | `300.01` вместо `300.00` |
+| Убрать проверку десятичных знаков цены | `tests/test_pricing.py::test_quote_rejects_invalid_price[third-place-is-zero]` | `DID NOT RAISE ValueError` для `1.230` |
+| Убрать исключение `bool` из допустимых количеств | `tests/test_pricing.py::test_quote_rejects_invalid_quantity[bool]` | `DID NOT RAISE ValueError` для `True` |
+| Проверять сумму платежа через `< 0` вместо `<= 0` | `tests/test_payments.py::test_pay_rejects_invalid_amount[zero]` | `DID NOT RAISE ValueError` для нуля |
+| Отклонить покупку при `quantity >= self.stock` | `tests/test_payments.py::test_pay_repeats_paid_order_when_stock_is_empty` | `ValueError: out of stock` на первом платеже |
+| Записывать заказ в `paid` до `charge` | `tests/test_payments.py::test_pay_preserves_state_on_gateway_failure_and_can_retry` | После сбоя в `paid` появился `NEW` |
+| Убрать запись заказа в `paid` | `tests/test_payments.py::test_pay_charges_order_when_stock_is_sufficient` | После успеха `paid` осталось пустым |
+| Убрать проверку остатка | `tests/test_payments.py::test_pay_rejects_insufficient_stock` | `DID NOT RAISE ValueError` для запроса 6 единиц из 5 |
+
+</details>
 
 ## Коммиты
 
