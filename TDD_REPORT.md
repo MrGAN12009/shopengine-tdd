@@ -1,99 +1,60 @@
 # ShopEngine TDD Challenge
 
-## Итог и исходное состояние
+## Результат
 
-Исправлены проверки цены и количества, срок купона, расчёт доставки и обработка оплаты. Набор вырос с 3 до 47 тестов. До исправлений 30 новых сценариев дали RED, ещё 14 прошли как контрольные.
+**47 тестов прошли на Python 3.10.20 и 3.12.12.** Исправлены валидация цены и количества, срок купона, доставка и обработка оплаты. Из 44 новых сценариев 26 дали RED на исходном коде, 14 прошли сразу, ещё 4 дали RED после переноса при проверке точности и одновременной оплаты.
+
+Пять [намеренных поломок](#намеренные-регрессии) обнаружены адресными тестами. [Сверка CSV](#сверка-csv) выявила одну запись с расхождением в 300 ₽ из 1000 заказов. [Аудит расчёта и оплаты](SECURITY_REPORT.md) описывает проверенные инварианты и границы учебной реализации.
+
+## Исходное состояние
 
 - Исходный `HEAD` — `98f8205991fd32a1742616b7ccc277b4296f6a8e`. Ветка `main` отслеживала `origin/main`, `git status --short` и `git diff --cached --stat` не выводили изменений.
 - В исходном `PATH` команды `python` не было. Системная команда `python3` показывала Python 3.15.2, а `python3 -m pytest -q` завершалась с `No module named pytest`. Для проверок создано временное окружение на Python 3.12.12 с pytest 9.2.0 из `requirements.txt`.
 - `python -m pytest -q` в чистой копии исходного коммита, извлечённой через `git archive 98f8205991fd32a1742616b7ccc277b4296f6a8e`, дал `3 passed in 0.02s`.
-- Первый прогон новых тестов расчёта дал `14 failed, 12 passed`. В оплате 12 сценариев дали RED и 2 прошли сразу. Все падения были в проверках поведения кода.
 
 ## Матрица сценариев
 
-В матрице `pricing` означает `tests/test_pricing.py`, `payments` — `tests/test_payments.py`. Сценарий помечен как «контроль», если прошёл при первом запуске. Идентификаторы параметров указаны в квадратных скобках.
+Сценарий помечен как «контроль», если прошёл при первом запуске. Идентификаторы параметров указаны в квадратных скобках.
+
+### Расчёт заказа · [tests/test_pricing.py](tests/test_pricing.py)
 
 | Правило | Сценарий | Тест | Результат |
 | --- | --- | --- | --- |
-| Цена ≥ 0 | `0.00`, 1 шт. | `pricing::test_quote_accepts_zero_price` | Контроль, `300.00` |
-| Цена ≥ 0 | `-0.01` | `pricing::test_quote_rejects_invalid_price[negative]` | Контроль, `ValueError` |
-| Не более двух знаков | `1.001`, `1.230` | `pricing::test_quote_rejects_invalid_price[three-decimal-places]`, `[third-place-is-zero]` | RED → GREEN, `ValueError` |
-| Числовая цена | `invalid` | `pricing::test_quote_rejects_invalid_price[nonnumeric]` | RED → GREEN, `ValueError` |
-| Конечная цена | `NaN`, `Infinity`, `-Infinity` | `pricing::test_quote_rejects_invalid_price[nan]`, `[positive-infinity]`, `[negative-infinity]` | Первые два RED → GREEN, последний контроль, `ValueError` |
-| Строго положительное целое количество | `0`, `-1`, `1.5`, `2.0`, `True` | `pricing::test_quote_rejects_invalid_quantity[zero]`, `[negative]`, `[fractional]`, `[integral-float]`, `[bool]` | RED → GREEN, `ValueError` |
-| Округление до копеек | `1.005` | `pricing::test_money_rounds_half_a_kopeck_up` | Контроль, `1.01` |
-| Точность округления и расчёта | Перенос `9.995` в `10.00`, крупный заказ со скидкой, обычный заказ с `prec=5` | `pricing::test_money_preserves_carry_with_low_decimal_precision`, `pricing::test_quote_preserves_kopecks_on_large_amount`, `pricing::test_quote_does_not_lose_kopecks_with_low_decimal_precision` | RED → GREEN, копейки сохранены |
-| Порядок округления | Скидка `0.005` от `0.05` | `pricing::test_quote_rounds_discount_before_subtracting_it` | Контроль, `300.04` |
-| Пустой и неизвестный купоны | `""` на 01.01.2027, `OTHER` | `pricing::test_quote_accepts_empty_coupon_after_sale_expires`, `pricing::test_quote_rejects_unknown_coupon` | Контроль `400.00`, RED → GREEN для `OTHER` |
-| Срок `SALE10` включителен | 31.12.2026 и 01.01.2027 | `pricing::test_quote_accepts_sale_on_last_valid_day`, `pricing::test_quote_rejects_sale_after_expiration` | Контроль `390.00`, RED → GREEN с `ValueError` на следующий день |
-| Доставка от `5000.00` | `4999.99`, `5000.00`, `5000.01` без скидки | `pricing::test_quote_shipping_threshold[below]`, `[at]`, `[above]` | Контроль `5299.99`, RED → GREEN `5000.00`, контроль `5000.01` |
-| Порог применяется после скидки | `5500.00`, `5555.56`, `5555.57` с `SALE10` | `pricing::test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`, `[net-at-threshold]`, `[net-above-threshold]` | RED → GREEN `5250.00`, контроли `5000.00` и `5000.01` |
-| Исторический заказ | `ORD-0731`, `5000.00` с `SALE10` | `pricing::test_quote_shipping_uses_discounted_subtotal[ORD-0731]` | Контроль, `4800.00` |
-| Допустимое количество для оплаты | `0`, `-1`, `1.5`, `True` | `payments::test_pay_rejects_invalid_quantity[zero]`, `[negative]`, `[fractional]`, `[bool]` | RED → GREEN, `ValueError` |
-| Положительная конечная сумма платежа | Ноль, отрицательная, нечисло, `NaN`, `±Infinity` | `payments::test_pay_rejects_invalid_amount[zero]`, `[negative]`, `[nonnumeric]`, `[nan]`, `[positive-infinity]`, `[negative-infinity]` | RED → GREEN, `ValueError` |
-| Остаток | Запрос 6 из 5 и 2 из 3 | `payments::test_pay_rejects_insufficient_stock`, `payments::test_pay_charges_order_when_stock_is_sufficient` | Контроли, отклонение и успешное списание |
-| Повтор оплаченного заказа | Первый платёж исчерпывает остаток | `payments::test_pay_repeats_paid_order_when_stock_is_empty` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз |
-| Одновременные запросы одного заказа | Два запроса на единственную единицу остатка | `payments::test_pay_charges_overlapping_requests_for_one_order_once` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз, остаток `0` |
-| Сбой и повтор платежа | `RuntimeError` от шлюза, затем успех с тем же ID | `payments::test_pay_preserves_state_on_gateway_failure_and_can_retry` | RED → GREEN, состояние сохранено при сбое, покупка завершена при повторе |
+| Цена ≥ 0 | `0.00`, 1 шт. | `test_quote_accepts_zero_price` | Контроль, `300.00` |
+| Цена ≥ 0 | `-0.01` | `test_quote_rejects_invalid_price[negative]` | Контроль, `ValueError` |
+| Не более двух знаков | `1.001`, `1.230` | `test_quote_rejects_invalid_price[three-decimal-places]`, `[third-place-is-zero]` | RED → GREEN, `ValueError` |
+| Числовая цена | `invalid` | `test_quote_rejects_invalid_price[nonnumeric]` | RED → GREEN, `ValueError` |
+| Конечная цена | `NaN`, `Infinity`, `-Infinity` | `test_quote_rejects_invalid_price[nan]`, `[positive-infinity]`, `[negative-infinity]` | Первые два RED → GREEN, последний контроль, `ValueError` |
+| Строго положительное целое количество | `0`, `-1`, `1.5`, `2.0`, `True` | `test_quote_rejects_invalid_quantity[zero]`, `[negative]`, `[fractional]`, `[integral-float]`, `[bool]` | RED → GREEN, `ValueError` |
+| Округление до копеек | `1.005` | `test_money_rounds_half_a_kopeck_up` | Контроль, `1.01` |
+| Точность округления и расчёта | Перенос `9.995` в `10.00`, крупный заказ со скидкой, обычный заказ с `prec=5` | `test_money_preserves_carry_with_low_decimal_precision`, `test_quote_preserves_kopecks_on_large_amount`, `test_quote_does_not_lose_kopecks_with_low_decimal_precision` | RED → GREEN, копейки сохранены |
+| Порядок округления | Скидка `0.005` от `0.05` | `test_quote_rounds_discount_before_subtracting_it` | Контроль, `300.04` |
+| Пустой и неизвестный купоны | `""` на 01.01.2027, `OTHER` | `test_quote_accepts_empty_coupon_after_sale_expires`, `test_quote_rejects_unknown_coupon` | Контроль `400.00`, RED → GREEN для `OTHER` |
+| Срок `SALE10` включителен | 31.12.2026 и 01.01.2027 | `test_quote_accepts_sale_on_last_valid_day`, `test_quote_rejects_sale_after_expiration` | Контроль `390.00`, RED → GREEN с `ValueError` на следующий день |
+| Доставка от `5000.00` | `4999.99`, `5000.00`, `5000.01` без скидки | `test_quote_shipping_threshold[below]`, `[at]`, `[above]` | Контроль `5299.99`, RED → GREEN `5000.00`, контроль `5000.01` |
+| Порог применяется после скидки | `5500.00`, `5555.56`, `5555.57` с `SALE10` | `test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`, `[net-at-threshold]`, `[net-above-threshold]` | RED → GREEN `5250.00`, контроли `5000.00` и `5000.01` |
+| Исторический заказ | `ORD-0731`, `5000.00` с `SALE10` | `test_quote_shipping_uses_discounted_subtotal[ORD-0731]` | Контроль, `4800.00` |
 
-## Наблюдавшиеся циклы RED → GREEN
+### Оплата · [tests/test_payments.py](tests/test_payments.py)
 
-Для каждой строки команда в таблице выполнялась до исправления и после него. Запуски RED завершились с кодом `1`, соответствующие GREEN — с кодом `0`. Ожидания тестов в ходе исправлений сохранились.
-
-| Команда | Фактический RED и причина | Исправление и GREEN |
-| --- | --- | --- |
-| `python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_invalid_price` | `5 failed, 2 passed`. `[three-decimal-places]` и `[third-place-is-zero]` дали `DID NOT RAISE ValueError`, поскольку цена округлялась вместе с произведением без проверки точности. У `[nonnumeric]` возникал `decimal.InvalidOperation` при разборе, у `[nan]` — при сравнении, у `[positive-infinity]` — при округлении. | Преобразование ошибки разбора в `ValueError`, проверка конечности до сравнения и проверка десятичного показателя. `7 passed`. |
-| `python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_invalid_quantity` | `5 failed`. `[zero]`, `[negative]` и `[bool]` принимались. `[fractional]` и `[integral-float]` приводили к `TypeError` при умножении `Decimal` на `float`. | Проверка типа и знака до умножения. `5 passed`. |
-| `python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_unknown_coupon` | `1 failed`, `DID NOT RAISE ValueError`. `OTHER` обрабатывался как отсутствие скидки. | Допускаются пустой код и `SALE10`. `1 passed`. |
-| `python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_sale_after_expiration` | `1 failed`, `DID NOT RAISE ValueError`. Расчёт `SALE10` игнорировал дату. | Скидка действует по 31.12.2026 включительно. `1 passed`. |
-| `python -m pytest -q --tb=short 'tests/test_pricing.py::test_quote_shipping_threshold[at]'` | `1 failed`, `5300.00` вместо `5000.00` из-за строгого сравнения. | Использован включительный порог `>=`. `1 passed`. |
-| `python -m pytest -q --tb=short 'tests/test_pricing.py::test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]'` | `1 failed`, `4950.00` вместо `5250.00`. Порог проверялся по `5500.00` до скидки. | Порог проверяется по `4950.00` после скидки. `1 passed`. |
-| `python -m pytest -q --tb=short tests/test_payments.py::test_pay_rejects_invalid_quantity` | `4 failed`, `DID NOT RAISE ValueError` для `[zero]`, `[negative]`, `[fractional]` и `[bool]`. Проверялся только верхний предел количества. | До обращения к шлюзу добавлена проверка положительного целого количества с исключением `bool`. `4 passed`. |
-| `python -m pytest -q --tb=short tests/test_payments.py::test_pay_rejects_invalid_amount` | `6 failed`, `DID NOT RAISE ValueError` во всех параметрах. Сумма передавалась шлюзу без проверки. | Добавлена проверка преобразования в `Decimal`, конечности и положительного знака. `6 passed`. |
-| `python -m pytest -q --tb=short tests/test_payments.py::test_pay_repeats_paid_order_when_stock_is_empty` | `1 failed`, повтор вызвал `ValueError: out of stock`. Множество `paid` не читалось. | Идентификатор проверяется до валидации нового платежа и остатка. `1 passed`. |
-| `python -m pytest -q --tb=short tests/test_payments.py::test_pay_preserves_state_on_gateway_failure_and_can_retry` | `1 failed`, после исключения остаток `3` вместо `5`. Списание было до вызова `charge`. | Списание и запись в `paid` после успешного `charge`. `1 passed`. |
-
-После переноса первичный прогон дал те же `43 passed`. Независимое ревью выявило ещё два дефекта. Для них выполнены отдельные циклы с теми же командами до исправления и после него.
-
-| Команда | Фактический RED и причина | Исправление и GREEN |
-| --- | --- | --- |
-| `python -m pytest -q --tb=short tests/test_pricing.py::test_money_preserves_carry_with_low_decimal_precision tests/test_pricing.py::test_quote_preserves_kopecks_on_large_amount tests/test_pricing.py::test_quote_does_not_lose_kopecks_with_low_decimal_precision` | `3 failed`. Все три завершились с `decimal.InvalidOperation` при `quantize`. Точности контекста не хватало для переноса разряда, копеек крупного заказа и обычного заказа при `prec=5`. | Локальный контекст даёт достаточную точность для произведения, скидки и округления до копеек. `3 passed`. |
-| `python -m pytest -q --tb=short tests/test_payments.py::test_pay_charges_overlapping_requests_for_one_order_once` | `1 failed`, остаток `−1` вместо `0`. Оба запроса прошли проверку до завершения первого списания. | Блокировка на экземпляр `Store` охватывает проверки, вызов шлюза и изменение состояния. `1 passed`. |
-
-### Деньги и состояние оплаты
-
-Сохранён исходный порядок `ROUND_HALF_UP`. Сначала округляется сумма товаров, затем скидка, затем итог после прибавления доставки. Например, скидка `0.05 × 0.10 = 0.005` округляется до `0.01`, и итог составляет `0.05 − 0.01 + 300.00 = 300.04`. При округлении только в конце `300.045` превратилось бы в `300.05`.
-
-Все вызовы шлюза в тестах выполнял `Mock`. При отклонении нового заказа тесты проверили отсутствие вызова `charge`, остаток `5` и множество `{"EARLIER-A", "EARLIER-B"}`. При сбое шлюз получил `charge("NEW", Decimal("12.34"))`, а вызывающий код получил тот же экземпляр `RuntimeError`. Остаток и ранее оплаченные заказы сохранились. Повтор с тем же ID вызвал `charge` с теми же аргументами, уменьшил остаток до `3` и добавил `NEW` в `paid`. Для уже оплаченного заказа при нулевом остатке два запроса дали `True`, а `charge` был вызван один раз.
+| Правило | Сценарий | Тест | Результат |
+| --- | --- | --- | --- |
+| Допустимое количество для оплаты | `0`, `-1`, `1.5`, `True` | `test_pay_rejects_invalid_quantity[zero]`, `[negative]`, `[fractional]`, `[bool]` | RED → GREEN, `ValueError` |
+| Положительная конечная сумма платежа | Ноль, отрицательная, нечисло, `NaN`, `±Infinity` | `test_pay_rejects_invalid_amount[zero]`, `[negative]`, `[nonnumeric]`, `[nan]`, `[positive-infinity]`, `[negative-infinity]` | RED → GREEN, `ValueError` |
+| Остаток | Запрос 6 из 5 и 2 из 3 | `test_pay_rejects_insufficient_stock`, `test_pay_charges_order_when_stock_is_sufficient` | Контроли, отклонение и успешное списание |
+| Повтор оплаченного заказа | Первый платёж исчерпывает остаток | `test_pay_repeats_paid_order_when_stock_is_empty` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз |
+| Одновременные запросы одного заказа | Два запроса на единственную единицу остатка | `test_pay_charges_overlapping_requests_for_one_order_once` | RED → GREEN, оба вызова дают `True`, шлюз вызван один раз, остаток `0` |
+| Сбой и повтор платежа | `RuntimeError` от шлюза, затем успех с тем же ID | `test_pay_preserves_state_on_gateway_failure_and_can_retry` | RED → GREEN, состояние сохранено при сбое, покупка завершена при повторе |
 
 ## Разбор дефектов по коду
 
-Фрагменты со знаком `−` взяты из исходного `checkout.py` на `main`, со знаком `+` — из `shopengine/pricing.py` и `shopengine/payments.py` на `feat/artemch`. Показаны строки, от которых зависело поведение.
+На исходной реализации проверки расчёта дали `14 failed, 12 passed`, проверки оплаты — `12 failed, 2 passed`. После переноса два дополнительных дефекта подтвердили ещё четыре падения. Ниже для каждой проверки приведена команда, которую запускали до и после исправления с теми же ожиданиями. RED завершался с кодом `1`, GREEN — с кодом `0`.
 
-### Доставка использовала неверную сумму и исключала сам порог
+### Цена и количество
 
-```diff
-- shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
-+ shipping = _ZERO if net >= _FREE_SHIPPING_THRESHOLD else _SHIPPING_FEE
-```
+Исходный [checkout.py](https://github.com/MrGAN12009/shopengine-tdd/blob/98f8205991fd32a1742616b7ccc277b4296f6a8e/checkout.py#L7-L11) проверял знак цены и сразу умножал её на количество. Цена с лишними десятичными знаками доходила до округления, а нечисловое значение, `NaN` и положительная бесконечность приводили к `InvalidOperation` на разных этапах.
 
-`net` — сумма после округлённой скидки. При заказе на 5 000 ₽ оператор `>` ошибочно начислял 300 ₽ доставки. При заказе на 5 500 ₽ с `SALE10` исходное сравнение по `subtotal` пропускало доставку, хотя после скидки оставалось 4 950 ₽. Исправленная формула даёт соответственно 5 000 ₽ и 5 250 ₽. Это проверяют `test_quote_shipping_threshold[at]` и `test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`.
-
-### Купон проверялся только по имени
-
-```diff
-- discount = money(subtotal * Decimal("0.10")) if coupon == "SALE10" else Decimal("0.00")
-+ if coupon not in ("", _SALE_CODE):
-+     raise ValueError("unknown coupon")
-+ if coupon == _SALE_CODE and today > _SALE_LAST_DAY:
-+     raise ValueError("expired coupon")
-```
-
-Исходная ветка `else` приравнивала `OTHER` к пустому коду, а проверка `coupon == "SALE10"` давала скидку и 1 января 2027 года. Новые проверки отклоняют оба ввода с `ValueError`. После проверки `SALE10` по-прежнему даёт скидку 10%, в том числе в последний день 31 декабря 2026 года. См. тесты `test_quote_rejects_unknown_coupon`, `test_quote_accepts_sale_on_last_valid_day` и `test_quote_rejects_sale_after_expiration`.
-
-### Некорректный ввод доходил до расчёта или шлюза
-
-В `quote` исходный `Decimal(str(price))` пропускал цену `1.001`, а на строке `invalid` выбрасывал `InvalidOperation`. Отрицательное количество и `True` доходили до умножения. Теперь `_finite_decimal` переводит ошибку разбора в `ValueError` и проверяет конечность. В расчёте перед умножением действуют эти проверки.
+В [pricing.py](shopengine/pricing.py) цена сначала проходит разбор и проверку конечности в `_finite_decimal`. Ошибка разбора переводится в `ValueError`. Затем до умножения проверяются знак, количество десятичных знаков и количество товара.
 
 ```python
 unit_price = _finite_decimal(price, "price")
@@ -104,11 +65,76 @@ if unit_price.as_tuple().exponent < -2:
 _validate_quantity(quantity)
 ```
 
-В исходном `pay` проверка `quantity > self.stock` пропускала, например, отрицательное количество и нулевую сумму. Теперь `pay` вызывает ту же `_validate_quantity`, проверяет `_finite_decimal(total, "total") <= 0` и только затем проверяет остаток. Тесты `test_pay_rejects_invalid_quantity` и `test_pay_rejects_invalid_amount` подтверждают `ValueError`, отсутствие вызова `charge` и сохранение состояния.
+```bash
+python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_invalid_price
+python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_invalid_quantity
+```
 
-### Повтор заказа и сбой шлюза нарушали состояние оплаты
+- **Цена.** RED `5 failed, 2 passed`. `[three-decimal-places]` и `[third-place-is-zero]` дали `DID NOT RAISE ValueError`. У `[nonnumeric]` возникла `decimal.ConversionSyntax` внутри `InvalidOperation`, у `[nan]` — `InvalidOperation` при сравнении, у `[positive-infinity]` — при округлении. GREEN `7 passed`.
+- **Количество.** RED `5 failed`. `[zero]`, `[negative]` и `[bool]` принимались. `[fractional]` и `[integral-float]` дали `TypeError` при умножении `Decimal` на `float`. После проверки положительного `int` с исключением `bool` — `5 passed`.
 
-Исходный `pay` записывал заказ в `paid` после шлюза, но не проверял это множество при повторе. Если первый платёж исчерпывал остаток, второй запрос упирался в `ValueError: out of stock`. Теперь внутри блокировки `Store` проверка `if order_id in self.paid: return True` идёт перед валидацией и проверкой остатка. Блокировка сохраняет этот порядок и при двух одновременных запросах.
+### Код и срок купона
+
+Исходная проверка распознавала `SALE10` только по имени. `OTHER` получал цену без скидки, а `SALE10` продолжал снижать сумму после окончания акции. В [pricing.py](shopengine/pricing.py) обе проверки выполняются до расчёта скидки.
+
+```python
+if coupon not in ("", _SALE_CODE):
+    raise ValueError("unknown coupon")
+if coupon == _SALE_CODE and today > _SALE_LAST_DAY:
+    raise ValueError("expired coupon")
+```
+
+```bash
+python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_unknown_coupon
+python -m pytest -q --tb=short tests/test_pricing.py::test_quote_rejects_sale_after_expiration
+```
+
+Оба прогона дали `1 failed` с `DID NOT RAISE ValueError`, после исправлений — по `1 passed`. Контроли подтвердили скидку 31.12.2026 и возможность заказа без купона 01.01.2027.
+
+### Бесплатная доставка
+
+В исходном условии было две независимые ошибки. Строгое сравнение начисляло доставку на самом пороге, а `subtotal` содержал сумму до скидки.
+
+```diff
+- shipping = Decimal("0.00") if subtotal > 5000 else Decimal("300.00")
++ shipping = _ZERO if net >= _FREE_SHIPPING_THRESHOLD else _SHIPPING_FEE
+```
+
+```bash
+python -m pytest -q --tb=short 'tests/test_pricing.py::test_quote_shipping_threshold[at]'
+python -m pytest -q --tb=short \
+  'tests/test_pricing.py::test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]'
+```
+
+| Сценарий | Фактический результат RED | Результат с исправлением |
+| --- | --- | --- |
+| 5 000 ₽ без купона | 5 300 ₽ (`1 failed`) | 5 000 ₽ (`1 passed`) |
+| 5 500 ₽ с `SALE10` | 4 950 ₽ (`1 failed`) | 5 250 ₽ (`1 passed`) |
+
+Во втором сценарии скидка 550 ₽ уменьшает сумму до 4 950 ₽. После скидки сумма ниже порога, поэтому добавляются 300 ₽ доставки.
+
+### Валидация нового платежа
+
+Исходный [Store.pay](https://github.com/MrGAN12009/shopengine-tdd/blob/98f8205991fd32a1742616b7ccc277b4296f6a8e/checkout.py#L21-L27) проверял только `quantity > self.stock`. Поэтому, например, отрицательное количество и нулевая сумма доходили до шлюза. В [payments.py](shopengine/payments.py) до проверки остатка и обращения к шлюзу действуют общая проверка количества и проверка суммы.
+
+```python
+_validate_quantity(quantity)
+if _finite_decimal(total, "total") <= 0:
+    raise ValueError("total must be positive")
+```
+
+```bash
+python -m pytest -q --tb=short tests/test_payments.py::test_pay_rejects_invalid_quantity
+python -m pytest -q --tb=short tests/test_payments.py::test_pay_rejects_invalid_amount
+```
+
+В RED все 4 параметра количества и все 6 параметров суммы дали `DID NOT RAISE ValueError`. В GREEN тесты дали `4 passed` и `6 passed`. При отклонении нового заказа `charge` не вызван, `stock` остаётся равным `5`, а `paid` содержит только `EARLIER-A` и `EARLIER-B`.
+
+### Повтор оплаченного заказа и исключение шлюза
+
+Изначально `pay` записывал заказ в `paid`, но не проверял это множество при повторе. Если первая оплата исчерпывала запас, вторая завершалась `ValueError: out of stock`. Теперь проверка `if order_id in self.paid: return True` выполняется до проверки остатка. Два последовательных запроса дают `True`, при этом шлюз вызывается один раз и запас остаётся нулевым.
+
+При исключении шлюза остаток уменьшался, потому что списание происходило до `charge`. Перестановка сохраняет остаток и оплаченные заказы, пока шлюз не сообщил об успехе.
 
 ```diff
 - self.stock -= quantity
@@ -117,11 +143,34 @@ _validate_quantity(quantity)
   self.paid.add(order_id)
 ```
 
-Раньше при исключении из `charge` остаток уже уменьшался с 5 до 3. Теперь исключение прерывает выполнение до обоих изменений состояния. `test_pay_preserves_state_on_gateway_failure_and_can_retry` проверяет остаток 5, ранее оплаченные заказы, точные аргументы шлюза и успешную повторную попытку с тем же ID.
+```bash
+python -m pytest -q --tb=short tests/test_payments.py::test_pay_repeats_paid_order_when_stock_is_empty
+python -m pytest -q --tb=short tests/test_payments.py::test_pay_preserves_state_on_gateway_failure_and_can_retry
+```
 
-### Точности контекста `Decimal` не хватало для допустимых сумм
+- **Повтор оплаченного заказа.** RED `1 failed`, исключение `ValueError: out of stock` на втором запросе. GREEN `1 passed`.
+- **Сбой шлюза.** RED `1 failed`, `assert 3 == 5` для остатка после ошибки. GREEN `1 passed`. Шлюз получил `charge("NEW", Decimal("12.34"))`, а `pay` пробросил тот же экземпляр `RuntimeError`. Остаток `5` и ранее оплаченные ID сохранились. При успешном повторе с теми же аргументами запас уменьшился до `3`, в `paid` появился `NEW`. Шлюз подменялся через `Mock`.
 
-Исходный `quantize` использовал точность текущего контекста. При `prec=3` округление `9.995` завершалось с `InvalidOperation`, поскольку `10.00` требует четырёх цифр. `money` теперь повышает точность локально через `context.prec = max(context.prec, amount.adjusted() + 4)`. Расчёт заказа задаёт достаточную точность перед умножением цены на количество, поэтому сохраняет копейки крупного заказа и обычного заказа при `prec=5`. Эти случаи проверяют `test_money_preserves_carry_with_low_decimal_precision`, `test_quote_preserves_kopecks_on_large_amount` и `test_quote_does_not_lose_kopecks_with_low_decimal_precision`.
+### Дополнительные дефекты, найденные после переноса
+
+**Точность Decimal.** При `prec=3` результат округления `9.995 → 10.00` требовал четырёх цифр, и `quantize` выбрасывал `InvalidOperation`. Та же ошибка возникла у крупного заказа и обычного заказа с `prec=5`. В [pricing.py](shopengine/pricing.py) локальные контексты дают достаточно цифр для произведения, скидки и округления до копеек. Команда дала `3 failed` с `decimal.InvalidOperation` на этапе округления, после исправления — `3 passed`.
+
+```bash
+python -m pytest -q --tb=short \
+  tests/test_pricing.py::test_money_preserves_carry_with_low_decimal_precision \
+  tests/test_pricing.py::test_quote_preserves_kopecks_on_large_amount \
+  tests/test_pricing.py::test_quote_does_not_lose_kopecks_with_low_decimal_precision
+```
+
+**Одновременная оплата.** Два запроса одного заказа успевали проверить остаток до первого списания. Фактический RED — `1 failed`, остаток `−1` вместо `0`. В [payments.py](shopengine/payments.py) блокировка одного `Store` охватывает проверки, вызов шлюза и обновление состояния. GREEN дал `1 passed`. Оба запроса вернули `True`, шлюз вызван один раз.
+
+```bash
+python -m pytest -q --tb=short tests/test_payments.py::test_pay_charges_overlapping_requests_for_one_order_once
+```
+
+### Контроль порядка округления
+
+Округление `ROUND_HALF_UP` применяется к сумме товаров, скидке и итоговой сумме. При цене `0.05` скидка `0.005` округляется до `0.01`, итог — `0.05 − 0.01 + 300.00 = 300.04`. Округление только итоговой суммы превращало бы `300.045` в `300.05`. Тест `test_quote_rounds_discount_before_subtracting_it` прошёл на исходной реализации и фиксирует этот порядок.
 
 ## Сверка CSV
 
@@ -129,7 +178,7 @@ _validate_quantity(quantity)
 
 Исходная `quote` уже возвращала `4800.00` для `ORD-0731`, поскольку её строгое сравнение суммы до скидки тоже приводило к платной доставке при `5000.00`. Строка стала контролем. При цене `5500.00` на ту же дату исходная `quote` возвращала `4950.00` вместо `5250.00`. Это подтверждённый RED `test_quote_shipping_uses_discounted_subtotal[discount-drops-below-threshold]`.
 
-Воспроизведение независимой сверки из корня проекта:
+Эта команда воспроизводит независимую сверку из корня проекта.
 
 ```bash
 python - <<'PY'
@@ -178,7 +227,7 @@ ORD-0731: recorded=4500.00, expected=4800.00
 
 ## Намеренные регрессии
 
-Каждая поломка применена к отдельной временной копии финального проекта. До изменения адресный тест прошёл (`exit 0`), после изменения упал на проверке контракта (`exit 1`, `1 failed`). Перед обоими прогонами `__file__` модуля `checkout` и проверяемого модуля `shopengine` сверялся с абсолютными путями внутри этой копии. Изменения остались во временных копиях.
+Каждая поломка применена к отдельной временной копии финального проекта. До изменения адресный тест прошёл (`exit 0`), после изменения упал на проверке контракта (`exit 1`, `1 failed`). Перед каждым запуском pytest отдельная команда из временной копии сверяла `__file__` модуля `checkout` и проверяемого модуля `shopengine` с путями внутри этой копии.
 
 | Поломка в копии | ID для `python -m pytest -q '<ID>'` | Фактическое падение |
 | --- | --- | --- |
@@ -193,8 +242,8 @@ ORD-0731: recorded=4500.00, expected=4800.00
 - До переноса из `checkout.py` и сразу после него команда `python -m pytest -q` дала `43 passed`. После дополнительных циклов на Python 3.12.12 и 3.10.20 итоговый набор дал `47 passed` с pytest 9.2.0.
 - На обеих версиях `python checkout.py` напечатала `Checkout demo: 2300.00`. Импорты `money`, `quote` и `Store` из `checkout` возвращают те же объекты, что и импорты из пакета. Для вызова `quote` без даты сохранена исходная дата по умолчанию `2026-12-01`.
 - `git diff --check` завершилась с кодом `0`. Хеши `tests/test_baseline.py`, `requirements.txt` и `data/orders.csv` совпадают с исходными.
-- Перед финальным коммитом `git status --short` показала изменения в `README.md` и `checkout.py`, новые `TDD_REPORT.md`, `shopengine/`, `tests/test_payments.py` и `tests/test_pricing.py`.
+- Перед коммитом реализации `git status --short` показала изменения в `README.md` и `checkout.py`, новые `TDD_REPORT.md`, `shopengine/`, `tests/test_payments.py` и `tests/test_pricing.py`.
 
 ## Коммиты
 
-Коммиты были отложены до завершения проверок. Реализация сохранена на `feat/artemch` в `f79cc6e`, разбор дефектов по коду добавлен отдельным коммитом документации. На момент создания ветки `HEAD` и `main` указывали на исходный коммит `98f8205991fd32a1742616b7ccc277b4296f6a8e`. Push не выполнялся.
+Коммиты были отложены до завершения проверок. `f79cc6e` содержит реализацию и тесты, `8c3e56c` добавил разбор дефектов. Изменения сделаны локально на `feat/artemch`, исходный `main` — `98f8205991fd32a1742616b7ccc277b4296f6a8e`. Push не выполнялся.
